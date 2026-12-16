@@ -14,7 +14,7 @@
     Delete the scheduled task.
 #>
 param(
-    [int]$Hours = 1,
+    [int]$Hours = 12,
     [switch]$Elevated,
     [switch]$Remove
 )
