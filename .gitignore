@@ -1,0 +1,4 @@
+config.json
+updater.log
+tmp/
+*.zip

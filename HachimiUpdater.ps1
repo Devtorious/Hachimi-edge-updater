@@ -1,0 +1,236 @@
+<#
+.SYNOPSIS
+    Keeps Hachimi-Edge (hachimi.dll -> cri_mana_vpx.dll) up to date in the
+    Umamusume Pretty Derby game folder.
+
+.DESCRIPTION
+    - First run: asks for the folder that contains UmamusumePrettyDerby.exe and
+      saves it to config.json next to this script.
+    - Every run: asks the GitHub API for the latest kairusds/Hachimi-Edge
+      release and compares its version tag with the installed one. Only if it
+      is newer (or the DLL is missing) does it download hachimi.dll with
+      aria2c from PATH (16 connections), check its SHA-256 against GitHub's
+      digest, and install it as cri_mana_vpx.dll.
+    - The old DLL is kept as cri_mana_vpx.dll.bak.
+
+    Works with Windows PowerShell 5.1 (built into Windows 10/11) and PowerShell 7.
+
+.PARAMETER Silent
+    No prompts, no pauses; output goes to updater.log. Used by the scheduled task.
+
+.PARAMETER Reconfigure
+    Ask for the game folder again.
+
+.PARAMETER Force
+    Reinstall the latest release even if it is already installed.
+#>
+[CmdletBinding()]
+param(
+    [switch]$Silent,
+    [switch]$Reconfigure,
+    [switch]$Force
+)
+
+$ErrorActionPreference = 'Stop'
+$ProgressPreference    = 'SilentlyContinue'   # no progress bars
+
+# ---------------------------------------------------------------- settings
+$Repo         = 'kairusds/Hachimi-Edge'
+$AssetName    = 'hachimi.dll'
+$TargetName   = 'cri_mana_vpx.dll'
+$GameExe      = 'UmamusumePrettyDerby.exe'
+$GameProcess  = 'UmamusumePrettyDerby'
+
+$ScriptDir    = Split-Path -Parent $MyInvocation.MyCommand.Path
+$ConfigPath   = Join-Path $ScriptDir 'config.json'
+$LogPath      = Join-Path $ScriptDir 'updater.log'
+$TempDir      = Join-Path $ScriptDir 'tmp'
+
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+# ---------------------------------------------------------------- helpers
+function Write-Log {
+    param([string]$Message, [string]$Level = 'INFO')
+    $line = '{0} [{1}] {2}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Level, $Message
+    Add-Content -Path $LogPath -Value $line -Encoding UTF8
+    if (-not $Silent) {
+        $color = switch ($Level) { 'ERROR' { 'Red' } 'WARN' { 'Yellow' } 'OK' { 'Green' } default { 'Gray' } }
+        Write-Host $Message -ForegroundColor $color
+    }
+}
+
+function Exit-Script([int]$Code) {
+    # Keep the log small: last 500 lines.
+    if (Test-Path $LogPath) {
+        $lines = @(Get-Content $LogPath -Encoding UTF8)
+        if ($lines.Count -gt 500) { $lines[-500..-1] | Set-Content $LogPath -Encoding UTF8 }
+    }
+    if (Test-Path $TempDir) { Remove-Item $TempDir -Recurse -Force -ErrorAction SilentlyContinue }
+    if (-not $Silent -and $Host.Name -eq 'ConsoleHost') {
+        Write-Host ''
+        Read-Host 'Press Enter to close' | Out-Null
+    }
+    exit $Code
+}
+
+function Load-Config {
+    if (Test-Path $ConfigPath) {
+        try { return Get-Content $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json } catch {
+            Write-Log "config.json is unreadable, starting fresh: $_" 'WARN'
+        }
+    }
+    return [pscustomobject]@{ GamePath = ''; InstalledVersion = ''; InstalledSha256 = '' }
+}
+
+function Save-Config($cfg) {
+    $cfg | ConvertTo-Json | Set-Content $ConfigPath -Encoding UTF8
+}
+
+function Test-GameFolder([string]$Path) {
+    return ($Path -and (Test-Path (Join-Path $Path $GameExe) -PathType Leaf))
+}
+
+function Ask-GameFolder {
+    # 1) GUI folder picker, 2) fall back to typing a path.
+    try {
+        Add-Type -AssemblyName System.Windows.Forms
+        $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
+        $dlg.Description = "Select the folder that contains $GameExe"
+        $dlg.ShowNewFolderButton = $false
+        $owner = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true }
+        if ($dlg.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) {
+            if (Test-GameFolder $dlg.SelectedPath) { return $dlg.SelectedPath }
+            Write-Log "$GameExe was not found in '$($dlg.SelectedPath)'." 'WARN'
+        }
+    } catch { }
+
+    while ($true) {
+        $p = (Read-Host "Paste the folder path that contains $GameExe (blank to cancel)").Trim('"', ' ')
+        if (-not $p) { return $null }
+        if (Test-GameFolder $p) { return (Resolve-Path $p).Path }
+        Write-Log "$GameExe was not found in '$p'. Try again." 'WARN'
+    }
+}
+
+function ConvertTo-Version([string]$Tag) {
+    # 'v0.33.1' -> [version]0.33.1 ; returns $null if the tag isn't numeric.
+    $clean = ($Tag -replace '^[vV]', '') -replace '[-+].*$', ''
+    $v = $null
+    if ([version]::TryParse($clean, [ref]$v)) { return $v }
+    return $null
+}
+
+function Test-IsNewer([string]$Latest, [string]$Installed) {
+    if (-not $Installed) { return $true }
+    $a = ConvertTo-Version $Latest; $b = ConvertTo-Version $Installed
+    if ($a -and $b) { return ($a -gt $b) }
+    return ($Latest -ne $Installed)   # non-numeric tags: any change counts as new
+}
+
+function Get-LatestRelease {
+    $headers = @{ 'User-Agent' = 'HachimiUpdater'; 'Accept' = 'application/vnd.github+json' }
+    if ($env:GITHUB_TOKEN) { $headers['Authorization'] = "Bearer $env:GITHUB_TOKEN" }
+    return Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers $headers -TimeoutSec 20
+}
+
+# ---------------------------------------------------------------- main
+try {
+    $cfg = Load-Config
+    foreach ($k in 'GamePath', 'InstalledVersion', 'InstalledSha256') {
+        if (-not ($cfg.PSObject.Properties.Name -contains $k)) { $cfg | Add-Member $k '' }
+    }
+
+    # --- 1. game folder
+    if ($Reconfigure -or -not (Test-GameFolder $cfg.GamePath)) {
+        if ($Silent) {
+            Write-Log 'Game folder is not set up yet. Run Update-Hachimi.cmd once by hand first.' 'ERROR'
+            Exit-Script 2
+        }
+        Write-Log 'Setup: choose your Umamusume game folder.'
+        $picked = Ask-GameFolder
+        if (-not $picked) { Write-Log 'No folder chosen. Nothing done.' 'WARN'; Exit-Script 2 }
+        $cfg.GamePath = $picked
+        Save-Config $cfg
+        Write-Log "Game folder saved: $picked" 'OK'
+    }
+    $targetPath = Join-Path $cfg.GamePath $TargetName
+
+    # --- 2. latest release
+    $release = Get-LatestRelease
+    $tag     = $release.tag_name
+    $asset   = $release.assets | Where-Object { $_.name -eq $AssetName } | Select-Object -First 1
+    if (-not $asset) { Write-Log "Release $tag has no $AssetName asset." 'ERROR'; Exit-Script 1 }
+
+    $expectedSha = ''
+    if ($asset.PSObject.Properties.Name -contains 'digest' -and $asset.digest -like 'sha256:*') {
+        $expectedSha = $asset.digest.Substring(7).ToUpperInvariant()
+    }
+
+    # --- 3. compare release version with the installed one (no download unless newer)
+    $dllPresent = Test-Path $targetPath
+    $isNewer    = Test-IsNewer $tag $cfg.InstalledVersion
+
+    if (-not $Force -and -not $isNewer -and $dllPresent) {
+        Write-Log "Up to date ($($cfg.InstalledVersion), latest is $tag)." 'OK'
+        Exit-Script 0
+    }
+    if (-not $dllPresent -and -not $isNewer) {
+        Write-Log "$TargetName is missing from the game folder, reinstalling $tag."
+    } else {
+        $from = if ($cfg.InstalledVersion) { $cfg.InstalledVersion } else { 'none' }
+        Write-Log "New release: $from -> $tag"
+    }
+
+    # --- 4. game must be closed (the DLL is locked while it runs)
+    if (Get-Process -Name $GameProcess -ErrorAction SilentlyContinue) {
+        Write-Log 'The game is running, so the DLL is locked. Will try again next run.' 'WARN'
+        Exit-Script 3
+    }
+
+    # --- 5. download
+    if (Test-Path $TempDir) { Remove-Item $TempDir -Recurse -Force }
+    New-Item -ItemType Directory -Path $TempDir | Out-Null
+    $tmpFile = Join-Path $TempDir $AssetName
+    $url     = $asset.browser_download_url
+
+    if (-not (Get-Command aria2c -ErrorAction SilentlyContinue)) {
+        Write-Log 'aria2c was not found on PATH. Install it (e.g. "winget install aria2.aria2") and run again.' 'ERROR'
+        Exit-Script 1
+    }
+    Write-Log "Downloading with aria2c: $url"
+    $ariaArgs = @(
+        '--max-connection-per-server=16', '--split=16', '--min-split-size=1M',
+        '--max-tries=5', '--retry-wait=2', '--connect-timeout=15',
+        '--allow-overwrite=true', '--auto-file-renaming=false', '--file-allocation=none',
+        '--console-log-level=warn', '--summary-interval=0', '--download-result=hide',
+        "--dir=$TempDir", "--out=$AssetName", $url
+    )
+    if ($Silent) { & aria2c @ariaArgs *> $null } else { & aria2c @ariaArgs }
+    if ($LASTEXITCODE -ne 0) { Write-Log "aria2c failed (exit code $LASTEXITCODE)." 'ERROR'; Exit-Script 1 }
+
+    # --- 6. verify
+    if (-not (Test-Path $tmpFile)) { Write-Log 'Download produced no file.' 'ERROR'; Exit-Script 1 }
+    $dlSize = (Get-Item $tmpFile).Length
+    if ($asset.size -and $dlSize -ne [long]$asset.size) {
+        Write-Log "Size mismatch: got $dlSize bytes, expected $($asset.size)." 'ERROR'; Exit-Script 1
+    }
+    $dlSha = (Get-FileHash $tmpFile -Algorithm SHA256).Hash
+    if ($expectedSha) {
+        if ($dlSha -ne $expectedSha) { Write-Log "SHA-256 mismatch. Expected $expectedSha, got $dlSha." 'ERROR'; Exit-Script 1 }
+        Write-Log 'SHA-256 verified against GitHub.' 'OK'
+    }
+
+    # --- 7. install (keep a backup of the previous DLL)
+    if (Test-Path $targetPath) { Copy-Item $targetPath "$targetPath.bak" -Force }
+    Move-Item $tmpFile $targetPath -Force
+
+    $cfg.InstalledVersion = $tag
+    $cfg.InstalledSha256  = $dlSha
+    Save-Config $cfg
+    Write-Log "Installed Hachimi-Edge $tag as $targetPath" 'OK'
+    Exit-Script 0
+}
+catch {
+    Write-Log "Failed: $($_.Exception.Message)" 'ERROR'
+    Exit-Script 1
+}
