@@ -7,7 +7,7 @@ latest [kairusds/Hachimi-Edge](https://github.com/kairusds/Hachimi-Edge/releases
 
 1. **First run:** a folder picker asks for the folder that contains
    `UmamusumePrettyDerby.exe`. The choice is saved in `config.json` next to the script.
-2. **Every run:** asks GitHub for the latest release (one small API call).
+2. **Every run:** check GitHub for the latest release.
 3. It compares the release's version tag (e.g. `v0.33.1`) with the version it installed
    last time (saved in `config.json`). **Only if the release is newer** (or
    `cri_mana_vpx.dll` is missing from the game folder) does it download `hachimi.dll` with
@@ -49,11 +49,7 @@ Update-Hachimi.cmd -Reconfigure    :: pick the game folder again
 Update-Hachimi.cmd -Force          :: reinstall the latest release even if not newer
 ```
 
-## Run it automatically
-
-GitHub can't push a notification to your PC, so "run whenever the repo updates" is done
-by checking on a schedule. Each check is a single API call and does nothing when you're
-already up to date.
+## Auto update
 
 1. Run `Update-Hachimi.cmd` once by hand (so the game folder is saved).
 2. Double-click `Install-Schedule.cmd`. This registers a task named
@@ -71,6 +67,6 @@ You can see or change the task in **Task Scheduler**. Results go to `updater.log
 
 ## Notes
 
-- GitHub allows 60 unauthenticated API calls per hour per IP, plenty for hourly checks.
+- GitHub allows 60 unauthenticated API calls per hour per IP.
   If you hit the limit, set a `GITHUB_TOKEN` environment variable and the script will use it.
 - Exit codes: `0` ok / up to date, `1` error, `2` game folder not set, `3` game running.
