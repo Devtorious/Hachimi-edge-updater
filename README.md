@@ -53,7 +53,7 @@ Update-Hachimi.cmd -Force          :: reinstall the latest release even if not n
 
 1. Run `Update-Hachimi.cmd` once by hand (so the game folder is saved).
 2. Double-click `Install-Schedule.cmd`. This registers a task named
-   **Hachimi-Edge Updater** that runs silently **at logon and every hour**.
+   **Hachimi-Edge Updater** that runs silently **at logon and every 12 hour**.
 
 Options (run from a terminal in this folder):
 
