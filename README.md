@@ -5,7 +5,7 @@ latest [kairusds/Hachimi-Edge](https://github.com/kairusds/Hachimi-Edge/releases
 
 ## What it does
 
-1. **First run:** Pick the installed game folder. The choice is saved in `config.json`.
+1. **First run:** Ask you to pick the installed game folder. The choice is saved in `config.json`.
 2. **Every run:** check GitHub for the latest release.
 3. It compares the release's version tag (e.g. `v0.33.1`) with the version of the
    `cri_mana_vpx.dll` in your game folder. It download `hachimi.dll` with
