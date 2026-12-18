@@ -8,8 +8,9 @@ latest [kairusds/Hachimi-Edge](https://github.com/kairusds/Hachimi-Edge/releases
 1. **First run:** a folder picker asks for the folder that contains
    `UmamusumePrettyDerby.exe`. The choice is saved in `config.json` next to the script.
 2. **Every run:** check GitHub for the latest release.
-3. It compares the release's version tag (e.g. `v0.33.1`) with the version it installed
-   last time (saved in `config.json`). **Only if the release is newer** (or
+3. It compares the release's version tag (e.g. `v0.33.1`) with the version of the
+   `cri_mana_vpx.dll` in your game folder (read from the DLL itself, or from `config.json` if the
+   DLL has no version info). **Only if the release is newer** (or
    `cri_mana_vpx.dll` is missing from the game folder) does it download `hachimi.dll` with
    `aria2c` from your PATH using **16 connections** (or `wget` / `Invoke-WebRequest` if
    `aria2c` can't be run). It checks the download against the SHA-256

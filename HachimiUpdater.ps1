@@ -118,8 +118,25 @@ function ConvertTo-Version([string]$Tag) {
     # 'v0.33.1' -> [version]0.33.1 ; returns $null if the tag isn't numeric.
     $clean = ($Tag -replace '^[vV]', '') -replace '[-+].*$', ''
     $v = $null
-    if ([version]::TryParse($clean, [ref]$v)) { return $v }
+    if ([version]::TryParse($clean, [ref]$v)) {
+        # Treat missing parts as 0 so that 0.34.3 equals 0.34.3.0.
+        return New-Object version $v.Major, $v.Minor, ([math]::Max($v.Build, 0)), ([math]::Max($v.Revision, 0))
+    }
     return $null
+}
+
+function Get-DllVersion([string]$Path) {
+    # Reads the version stamped inside an installed Hachimi DLL (e.g. 'v0.34.3').
+    # Returns '' if the file is missing or has no version info,
+    # and 'not-hachimi' if it is some other DLL (e.g. the game's original one).
+    if (-not (Test-Path $Path -PathType Leaf)) { return '' }
+    try { $info = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path $Path).Path) } catch { return '' }
+    if ($info.ProductName -and $info.ProductName -notlike '*Hachimi*') { return 'not-hachimi' }
+    $ver = if ($info.ProductVersion) { $info.ProductVersion } else { $info.FileVersion }
+    if (-not $ver) { return '' }
+    $ver = $ver.Trim()
+    if ($ver -notmatch '^[vV]') { $ver = "v$ver" }
+    return $ver
 }
 
 function Test-IsNewer([string]$Latest, [string]$Installed) {
@@ -169,17 +186,32 @@ try {
     }
 
     # --- 3. compare release version with the installed one (no download unless newer)
+    #     The installed version is read from cri_mana_vpx.dll itself; config.json is
+    #     only used if the DLL has no version info.
     $dllPresent = Test-Path $targetPath
-    $isNewer    = Test-IsNewer $tag $cfg.InstalledVersion
+    $dllVersion = Get-DllVersion $targetPath
+    if ($dllVersion -eq 'not-hachimi') {
+        Write-Log "$TargetName in the game folder is not Hachimi, it will be replaced." 'WARN'
+        $installed = ''
+    } elseif ($dllVersion) {
+        $installed = $dllVersion
+    } elseif ($dllPresent) {
+        $installed = $cfg.InstalledVersion
+    } else {
+        $installed = ''
+    }
+    $isNewer = Test-IsNewer $tag $installed
 
-    if (-not $Force -and -not $isNewer -and $dllPresent) {
-        Write-Log "Up to date ($($cfg.InstalledVersion), latest is $tag)." 'OK'
+    if (-not $Force -and -not $isNewer) {
+        Write-Log "Up to date ($installed, latest is $tag)." 'OK'
         Exit-Script 0
     }
-    if (-not $dllPresent -and -not $isNewer) {
-        Write-Log "$TargetName is missing from the game folder, reinstalling $tag."
+    if (-not $dllPresent) {
+        Write-Log "$TargetName is missing from the game folder, installing $tag."
+    } elseif (-not $isNewer) {
+        Write-Log "Reinstalling $tag (-Force)."
     } else {
-        $from = if ($cfg.InstalledVersion) { $cfg.InstalledVersion } else { 'none' }
+        $from = if ($installed) { $installed } else { 'unknown' }
         Write-Log "New release: $from -> $tag"
     }
 
