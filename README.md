@@ -25,8 +25,7 @@ A normal check takes 1 to 2 seconds. An update takes about as long as downloadin
 - **aria2c** on your `PATH` (the script just runs the `aria2c` command). Easiest install:
   `winget install aria2.aria2`, or get the `win-64bit` zip from
   <https://github.com/aria2/aria2/releases> and add its folder to PATH.
-  If `aria2c` isn't found or fails, the script falls back to `wget` (if installed), then to
-  PowerShell's built-in `Invoke-WebRequest`. These use a single connection, so they can be slower.
+  If `aria2c` isn't found or fails, the script falls back to `wget` or PowerShell's built-in `Invoke-WebRequest`.
 
 ## Files
 
