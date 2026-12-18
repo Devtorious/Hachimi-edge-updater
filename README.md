@@ -1,9 +1,9 @@
-This project is entirely useless since kairusds already have a built-in updater, I'm just annoyed at seeing the update popup and wanted to background update it.
-
 # Hachimi-Edge auto-updater
 
 Keeps `cri_mana_vpx.dll` in The Honse Game folder in step with the
 latest [kairusds/Hachimi-Edge](https://github.com/kairusds/Hachimi-Edge/releases) release.
+
+This project is entirely useless since kairusds already have a built-in updater, I'm just annoyed at seeing the update popup and wanted to background update it.
 
 ## What it does
 
