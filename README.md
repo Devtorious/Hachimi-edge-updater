@@ -1,9 +1,7 @@
 # Hachimi-Edge auto-updater
 
 Keeps `cri_mana_vpx.dll` in The Honse Game folder in step with the
-latest [kairusds/Hachimi-Edge](https://github.com/kairusds/Hachimi-Edge/releases) release.
-
-This project is entirely useless since kairusds already have a built-in updater, I'm just annoyed at seeing the update popup and wanted to background update it.
+latest [kairusds/Hachimi-Edge](https://github.com/kairusds/Hachimi-Edge/) release.
 
 ## What it does
 
@@ -36,10 +34,6 @@ This project is entirely useless since kairusds already have a built-in updater,
 | `config.json` | Created on first run: game folder + installed version. |
 | `updater.log` | Created on first run: one line per action, last 500 lines kept. |
 
-The whole folder is portable: copy it to another PC, delete `config.json`, and run
-`Update-Hachimi.cmd` once. On the very first run it always installs the latest release,
-since it has no record of what's installed yet.
-
 ## Usage
 
 ```bat
@@ -66,6 +60,7 @@ You can see or change the task in **Task Scheduler**. Results go to `updater.log
 
 ## Notes
 
+- This project is entirely useless since kairusds already have a built-in updater, I'm just annoyed at seeing the update popup and wanted to background update it.
 - GitHub allows 60 unauthenticated API calls per hour per IP.
   If you hit the limit, set a `GITHUB_TOKEN` environment variable and the script will use it.
 - Exit codes: `0` ok / up to date, `1` error, `2` game folder not set, `3` game running.
