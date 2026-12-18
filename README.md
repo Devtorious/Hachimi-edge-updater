@@ -11,7 +11,8 @@ latest [kairusds/Hachimi-Edge](https://github.com/kairusds/Hachimi-Edge/releases
 3. It compares the release's version tag (e.g. `v0.33.1`) with the version it installed
    last time (saved in `config.json`). **Only if the release is newer** (or
    `cri_mana_vpx.dll` is missing from the game folder) does it download `hachimi.dll` with
-   `aria2c` from your PATH using **16 connections**. It checks the download against the SHA-256
+   `aria2c` from your PATH using **16 connections** (or `wget` / `Invoke-WebRequest` if
+   `aria2c` can't be run). It checks the download against the SHA-256
    GitHub publishes, then installs it as `cri_mana_vpx.dll`. The previous DLL is kept as
    `cri_mana_vpx.dll.bak`.
 4. If the game is running (the DLL is locked), it skips and tries again next run.
@@ -24,7 +25,7 @@ A normal check takes 1 to 2 seconds. An update takes about as long as downloadin
 - **aria2c** on your `PATH` (the script just runs the `aria2c` command). Easiest install:
   `winget install aria2.aria2`, or get the `win-64bit` zip from
   <https://github.com/aria2/aria2/releases> and add its folder to PATH.
-  If `aria2c` isn't found, the script stops with an error and installs nothing.
+  If `aria2c` isn't found or fails, the script falls back to `wget` or PowerShell's built-in `Invoke-WebRequest`.
 
 ## Files
 

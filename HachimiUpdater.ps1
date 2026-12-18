@@ -11,6 +11,8 @@
       is newer (or the DLL is missing) does it download hachimi.dll with
       aria2c from PATH (16 connections), check its SHA-256 against GitHub's
       digest, and install it as cri_mana_vpx.dll.
+    - If aria2c is missing or fails, it falls back to wget (if installed),
+      then to PowerShell's built-in Invoke-WebRequest.
     - The old DLL is kept as cri_mana_vpx.dll.bak.
 
     Works with Windows PowerShell 5.1 (built into Windows 10/11) and PowerShell 7.
@@ -193,20 +195,60 @@ try {
     $tmpFile = Join-Path $TempDir $AssetName
     $url     = $asset.browser_download_url
 
-    if (-not (Get-Command aria2c -ErrorAction SilentlyContinue)) {
-        Write-Log 'aria2c was not found on PATH. Install it (e.g. "winget install aria2.aria2") and run again.' 'ERROR'
-        Exit-Script 1
+    $downloaded = $false
+
+    # 5a. aria2c from PATH (fastest: 16 connections)
+    if (Get-Command aria2c -CommandType Application -ErrorAction SilentlyContinue) {
+        Write-Log "Downloading with aria2c: $url"
+        $ariaArgs = @(
+            '--max-connection-per-server=16', '--split=16', '--min-split-size=1M',
+            '--max-tries=5', '--retry-wait=2', '--connect-timeout=15',
+            '--allow-overwrite=true', '--auto-file-renaming=false', '--file-allocation=none',
+            '--console-log-level=warn', '--summary-interval=0', '--download-result=hide',
+            "--dir=$TempDir", "--out=$AssetName", $url
+        )
+        try {
+            if ($Silent) { & aria2c @ariaArgs *> $null } else { & aria2c @ariaArgs }
+            if ($LASTEXITCODE -eq 0) { $downloaded = $true }
+            else { Write-Log "aria2c failed (exit code $LASTEXITCODE), falling back." 'WARN' }
+        } catch {
+            Write-Log "aria2c could not be run ($($_.Exception.Message)), falling back." 'WARN'
+        }
+    } else {
+        Write-Log 'aria2c was not found on PATH, falling back to a single-connection download. Install it (e.g. "winget install aria2.aria2") for faster updates.' 'WARN'
     }
-    Write-Log "Downloading with aria2c: $url"
-    $ariaArgs = @(
-        '--max-connection-per-server=16', '--split=16', '--min-split-size=1M',
-        '--max-tries=5', '--retry-wait=2', '--connect-timeout=15',
-        '--allow-overwrite=true', '--auto-file-renaming=false', '--file-allocation=none',
-        '--console-log-level=warn', '--summary-interval=0', '--download-result=hide',
-        "--dir=$TempDir", "--out=$AssetName", $url
-    )
-    if ($Silent) { & aria2c @ariaArgs *> $null } else { & aria2c @ariaArgs }
-    if ($LASTEXITCODE -ne 0) { Write-Log "aria2c failed (exit code $LASTEXITCODE)." 'ERROR'; Exit-Script 1 }
+
+    # 5b. wget.exe, if installed (PowerShell 5.1's "wget" alias is skipped: that is just Invoke-WebRequest)
+    if (-not $downloaded) {
+        $wget = Get-Command wget -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($wget) {
+            Write-Log "Downloading with wget: $url"
+            if (Test-Path $tmpFile) { Remove-Item $tmpFile -Force }
+            $wgetArgs = @('--tries=5', '--waitretry=2', '--timeout=15', '-O', $tmpFile, $url)
+            if ($Silent) { $wgetArgs = @('-q') + $wgetArgs }
+            try {
+                if ($Silent) { & $wget.Source @wgetArgs *> $null } else { & $wget.Source @wgetArgs }
+                if ($LASTEXITCODE -eq 0) { $downloaded = $true }
+                else { Write-Log "wget failed (exit code $LASTEXITCODE), falling back." 'WARN' }
+            } catch {
+                Write-Log "wget could not be run ($($_.Exception.Message)), falling back." 'WARN'
+            }
+        }
+    }
+
+    # 5c. Invoke-WebRequest (built into PowerShell, always available)
+    if (-not $downloaded) {
+        Write-Log "Downloading with Invoke-WebRequest: $url"
+        if (Test-Path $tmpFile) { Remove-Item $tmpFile -Force }
+        try {
+            Invoke-WebRequest -Uri $url -OutFile $tmpFile -UseBasicParsing `
+                -Headers @{ 'User-Agent' = 'HachimiUpdater' }
+            $downloaded = $true
+        } catch {
+            Write-Log "Invoke-WebRequest failed: $($_.Exception.Message)" 'ERROR'
+            Exit-Script 1
+        }
+    }
 
     # --- 6. verify
     if (-not (Test-Path $tmpFile)) { Write-Log 'Download produced no file.' 'ERROR'; Exit-Script 1 }
