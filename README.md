@@ -1,12 +1,11 @@
 # Hachimi-Edge auto-updater
 
-Keeps `cri_mana_vpx.dll` in your Umamusume Pretty Derby folder in step with the
+Keeps `cri_mana_vpx.dll` in The Honse Game folder in step with the
 latest [kairusds/Hachimi-Edge](https://github.com/kairusds/Hachimi-Edge/releases) release.
 
 ## What it does
 
-1. **First run:** a folder picker asks for the folder that contains
-   `UmamusumePrettyDerby.exe`. The choice is saved in `config.json` next to the script.
+1. **First run:** Pick the installed game folder. The choice is saved in `config.json`.
 2. **Every run:** check GitHub for the latest release.
 3. It compares the release's version tag (e.g. `v0.33.1`) with the version of the
    `cri_mana_vpx.dll` in your game folder. It download `hachimi.dll` with
