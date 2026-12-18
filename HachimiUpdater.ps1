@@ -1,22 +1,4 @@
 <#
-.SYNOPSIS
-    Keeps Hachimi-Edge (hachimi.dll -> cri_mana_vpx.dll) up to date in the
-    Umamusume Pretty Derby game folder.
-
-.DESCRIPTION
-    - First run: asks for the folder that contains UmamusumePrettyDerby.exe and
-      saves it to config.json next to this script.
-    - Every run: asks the GitHub API for the latest kairusds/Hachimi-Edge
-      release and compares its version tag with the installed one. Only if it
-      is newer (or the DLL is missing) does it download hachimi.dll with
-      aria2c from PATH (16 connections), check its SHA-256 against GitHub's
-      digest, and install it as cri_mana_vpx.dll.
-    - If aria2c is missing or fails, it falls back to wget (if installed),
-      then to PowerShell's built-in Invoke-WebRequest.
-    - The old DLL is kept as cri_mana_vpx.dll.bak.
-
-    Works with Windows PowerShell 5.1 (built into Windows 10/11) and PowerShell 7.
-
 .PARAMETER Silent
     No prompts, no pauses; output goes to updater.log. Used by the scheduled task.
 
