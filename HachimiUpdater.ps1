@@ -74,126 +74,20 @@ function Test-GameFolder([string]$Path) {
     return ($Path -and (Test-Path (Join-Path $Path $GameExe) -PathType Leaf))
 }
 
-# Modern Explorer-style folder picker (Windows Vista+ IFileOpenDialog with FOS_PICKFOLDERS).
-# FolderBrowserDialog in Windows PowerShell 5.1 only shows the old tree view.
-$FolderPickerSource = @'
-using System;
-using System.Runtime.InteropServices;
-
-public static class HachimiFolderPicker
-{
-    [ComImport, Guid("DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7")]
-    private class FileOpenDialogCom { }
-
-    [ComImport, Guid("42f85136-db7e-439c-85f1-e4075d135fc8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IFileDialog
-    {
-        [PreserveSig] int Show(IntPtr hwndOwner);
-        void SetFileTypes(uint cFileTypes, IntPtr rgFilterSpec);
-        void SetFileTypeIndex(uint iFileType);
-        void GetFileTypeIndex(out uint piFileType);
-        void Advise(IntPtr pfde, out uint pdwCookie);
-        void Unadvise(uint dwCookie);
-        void SetOptions(uint fos);
-        void GetOptions(out uint pfos);
-        void SetDefaultFolder(IShellItem psi);
-        void SetFolder(IShellItem psi);
-        void GetFolder(out IShellItem ppsi);
-        void GetCurrentSelection(out IShellItem ppsi);
-        void SetFileName([MarshalAs(UnmanagedType.LPWStr)] string pszName);
-        void GetFileName([MarshalAs(UnmanagedType.LPWStr)] out string pszName);
-        void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string pszTitle);
-        void SetOkButtonLabel([MarshalAs(UnmanagedType.LPWStr)] string pszText);
-        void SetFileNameLabel([MarshalAs(UnmanagedType.LPWStr)] string pszLabel);
-        void GetResult(out IShellItem ppsi);
-    }
-
-    [ComImport, Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IShellItem
-    {
-        void BindToHandler(IntPtr pbc, [MarshalAs(UnmanagedType.LPStruct)] Guid bhid, [MarshalAs(UnmanagedType.LPStruct)] Guid riid, out IntPtr ppv);
-        void GetParent(out IShellItem ppsi);
-        void GetDisplayName(uint sigdnName, [MarshalAs(UnmanagedType.LPWStr)] out string ppszName);
-    }
-
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
-    private static extern void SHCreateItemFromParsingName(string pszPath, IntPtr pbc, [MarshalAs(UnmanagedType.LPStruct)] Guid riid, out IShellItem ppv);
-
-    private const uint FOS_PICKFOLDERS = 0x20, FOS_FORCEFILESYSTEM = 0x40, FOS_PATHMUSTEXIST = 0x800;
-    private const uint SIGDN_FILESYSPATH = 0x80058000;
-    private const int ERROR_CANCELLED = unchecked((int)0x800704C7);
-
-    // Returns the chosen folder, or null if the user cancelled.
-    public static string Pick(IntPtr owner, string title, string startFolder)
-    {
-        IFileDialog dlg = (IFileDialog)new FileOpenDialogCom();
-        try
-        {
-            uint opts;
-            dlg.GetOptions(out opts);
-            dlg.SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
-            if (!string.IsNullOrEmpty(title)) dlg.SetTitle(title);
-            if (!string.IsNullOrEmpty(startFolder) && System.IO.Directory.Exists(startFolder))
-            {
-                try
-                {
-                    IShellItem start;
-                    SHCreateItemFromParsingName(startFolder, IntPtr.Zero, typeof(IShellItem).GUID, out start);
-                    dlg.SetFolder(start);
-                }
-                catch { }
-            }
-            int hr = dlg.Show(owner);
-            if (hr == ERROR_CANCELLED) return null;
-            if (hr != 0) Marshal.ThrowExceptionForHR(hr);
-            IShellItem item;
-            dlg.GetResult(out item);
-            string path;
-            item.GetDisplayName(SIGDN_FILESYSPATH, out path);
-            return path;
-        }
-        finally { Marshal.ReleaseComObject(dlg); }
-    }
-}
-'@
-
 function Ask-GameFolder {
-    # 1) Explorer-style folder picker, 2) legacy folder tree, 3) fall back to typing a path.
-    $title = "Select the folder that contains $GameExe"
-    $start = if (${env:ProgramFiles(x86)}) { Join-Path ${env:ProgramFiles(x86)} 'Steam\steamapps\common' } else { '' }
-    $owner = $null
+    # 1) Explorer "Open" window that only shows UmamusumePrettyDerby.exe, 2) fall back to typing a path.
     try {
         Add-Type -AssemblyName System.Windows.Forms
+        $dlg = New-Object System.Windows.Forms.OpenFileDialog
+        $dlg.Title  = "Select $GameExe"
+        $dlg.Filter = "Umamusume ($GameExe)|$GameExe"
+        $steam = if (${env:ProgramFiles(x86)}) { Join-Path ${env:ProgramFiles(x86)} 'Steam\steamapps\common' } else { '' }
+        if ($steam -and (Test-Path $steam)) { $dlg.InitialDirectory = $steam }
         $owner = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true }
-    } catch { }
-
-    $usedModern = $false
-    try {
-        if (-not ('HachimiFolderPicker' -as [type])) { Add-Type -TypeDefinition $FolderPickerSource -Language CSharp }
-        $hwnd = if ($owner) { $owner.Handle } else { [IntPtr]::Zero }
-        $usedModern = $true
-        while ($true) {
-            $picked = [HachimiFolderPicker]::Pick($hwnd, $title, $start)
-            if (-not $picked) { break }
-            if (Test-GameFolder $picked) { return $picked }
-            Write-Log "$GameExe was not found in '$picked'. Pick the folder that has it." 'WARN'
-            $start = $picked
+        if ($dlg.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) {
+            return (Split-Path -Parent $dlg.FileName)
         }
-    } catch {
-        $usedModern = $false
-    }
-
-    if (-not $usedModern -and $owner) {
-        try {
-            $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
-            $dlg.Description = $title
-            $dlg.ShowNewFolderButton = $false
-            if ($dlg.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) {
-                if (Test-GameFolder $dlg.SelectedPath) { return $dlg.SelectedPath }
-                Write-Log "$GameExe was not found in '$($dlg.SelectedPath)'." 'WARN'
-            }
-        } catch { }
-    }
+    } catch { }
 
     while ($true) {
         $p = (Read-Host "Paste the folder path that contains $GameExe (blank to cancel)").Trim('"', ' ')
