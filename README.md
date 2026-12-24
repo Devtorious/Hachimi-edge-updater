@@ -31,6 +31,8 @@ latest [kairusds/Hachimi-Edge](https://github.com/kairusds/Hachimi-Edge/) releas
 | `HachimiUpdater.ps1` | The updater itself. |
 | `Install-Schedule.cmd` | Double-click to run the updater automatically (see below). |
 | `Install-Schedule.ps1` | Creates/removes the scheduled task. |
+| `update-hachimi.sh` | The updater for Linux and macOS (see below). |
+| `install-schedule.sh` | Creates/removes the schedule on Linux and macOS. |
 | `config.json` | Created on first run: game folder + installed version. |
 | `updater.log` | Created on first run: one line per action, last 500 lines kept. |
 
@@ -57,6 +59,31 @@ Install-Schedule.cmd -Remove       :: delete the scheduled task
 ```
 
 You can see or change the task in **Task Scheduler**. Results go to `updater.log`.
+
+## Linux and macOS
+
+`update-hachimi.sh` does the same thing in bash, for the Steam (Global) version of The Honse Game
+running through Proton, Wine or CrossOver.
+
+```bash
+./update-hachimi.sh                  # check and update
+./update-hachimi.sh --reconfigure    # pick the game folder again
+./update-hachimi.sh --force          # reinstall the latest release even if not newer
+
+./install-schedule.sh                # check at login and every 12 hours
+./install-schedule.sh --hours 3      # check every 3 hours instead
+./install-schedule.sh --remove       # delete the schedule
+```
+
+- **First run:** it looks for the game in the usual Steam and CrossOver folders and asks if it found the right one.
+  Otherwise paste the folder path (in Steam: right-click the game > Manage > Browse local files).
+  The choice is saved in `config.txt`.
+- **Requirements:** `curl` or `wget`. For the fastest download, install `aria2c`
+  (`sudo apt install aria2`, `sudo pacman -S aria2`, `brew install aria2`...). If it isn't found or fails, the script
+  falls back to `wget`, then `curl`.
+- The schedule is a systemd user timer on Linux and a LaunchAgent on macOS. Neither needs root.
+- On macOS, don't keep this folder in Desktop, Documents or Downloads: macOS blocks scheduled scripts from reading them.
+- If you get "Permission denied", run `chmod +x *.sh` once.
 
 ## Notes
 
