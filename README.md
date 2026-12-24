@@ -75,12 +75,9 @@ running through Proton, Wine or CrossOver.
 ./install-schedule.sh --remove       # delete the schedule
 ```
 
-- **First run:** it looks for the game in the usual Steam and CrossOver folders and asks if it found the right one.
-  Otherwise paste the folder path (in Steam: right-click the game > Manage > Browse local files).
-  The choice is saved in `config.txt`.
-- **Requirements:** `curl` or `wget`. For the fastest download, install `aria2c`
-  (`sudo apt install aria2`, `sudo pacman -S aria2`, `brew install aria2`...). If it isn't found or fails, the script
-  falls back to `wget`, then `curl`.
+- **First run:** it looks for the game in Steam and WINE folders.
+  Config is saved in `config.txt`.
+- **Requirements:** `curl` or `wget`. For the faster download, install `aria2c` using your package manager.
 - The schedule is a systemd user timer on Linux and a LaunchAgent on macOS. Neither needs root.
 - On macOS, don't keep this folder in Desktop, Documents or Downloads: macOS blocks scheduled scripts from reading them.
 - If you get "Permission denied", run `chmod +x *.sh` once.
