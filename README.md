@@ -63,7 +63,7 @@ You can see or change the task in **Task Scheduler**. Results go to `updater.log
 ## Linux and macOS
 
 `update-hachimi.sh` does the same thing in bash, for the Steam (Global) version of The Honse Game
-running through Proton, Wine or CrossOver.
+running through Proton, Wine.
 
 ```bash
 ./update-hachimi.sh                  # check and update
